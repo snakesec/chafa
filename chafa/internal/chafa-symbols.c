@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2018-2024 Hans Petter Jansson
+/* Copyright (C) 2018-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -423,7 +423,7 @@ octant_bits_to_unichar (guint8 octant_bits)
     int data = find_unicode_octant_map_data (octant_bits);
 
     if (data < 0)
-        return (octant_bits + (guint32) data) | 0x1cd00;
+        return (gunichar) (((guint32) (octant_bits + data)) | 0x1cd00);
 
     if (data == 0x00)
         return 0x00a0;

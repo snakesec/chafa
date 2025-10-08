@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2018-2024 Hans Petter Jansson
+/* Copyright (C) 2018-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -37,7 +37,7 @@ ChafaFrame *chafa_frame_new_steal (gpointer data,
                                    ChafaPixelType pixel_type,
                                    gint width, gint height, gint rowstride);
 CHAFA_AVAILABLE_IN_1_14
-ChafaFrame *chafa_frame_new_borrow (gpointer data,
+ChafaFrame *chafa_frame_new_borrow (gconstpointer data,
                                     ChafaPixelType pixel_type,
                                     gint width, gint height, gint rowstride);
 

@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2018-2024 Hans Petter Jansson
+/* Copyright (C) 2018-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -189,7 +189,7 @@ eval_symbol_colors_wide (ChafaCanvas *canvas, ChafaWorkCell *wcell_a, ChafaWorkC
 }
 
 static gint
-calc_error_plain (const ChafaPixel *block, const ChafaColorPair *color_pair, const guint8 *cov)
+calc_cell_error_plain (const ChafaPixel *block, const ChafaColorPair *color_pair, const guint8 *cov)
 {
     gint error = 0;
     gint i;
@@ -243,15 +243,15 @@ eval_symbol_error (const ChafaWorkCell *wcell,
 
 #ifdef HAVE_AVX2_INTRINSICS
     if (chafa_have_avx2 ())
-        error = calc_error_avx2 (wcell->pixels, &pair, sym->mask_u32);
+        error = chafa_calc_cell_error_avx2 (wcell->pixels, &pair, sym->mask_u32);
     else
 #endif
 #ifdef HAVE_SSE41_INTRINSICS
     if (chafa_have_sse41 ())
-        error = calc_error_sse41 (wcell->pixels, &pair, covp);
+        error = chafa_calc_cell_error_sse41 (wcell->pixels, &pair, covp);
     else
 #endif
-        error = calc_error_plain (wcell->pixels, &pair, covp);
+        error = calc_cell_error_plain (wcell->pixels, &pair, covp);
 
     eval->error = error;
 }
@@ -378,8 +378,6 @@ pick_symbol_and_colors_slow (ChafaCanvas *canvas,
     for (i = 0; canvas->config.symbol_map.symbols [i].c != 0; i++)
         eval_symbol (canvas, wcell, i, &best_symbol, &best_eval);
 
-    chafa_leave_mmx ();  /* Make FPU happy again */
-
     /* Output */
 
     g_assert (best_symbol >= 0);
@@ -413,8 +411,6 @@ pick_symbol_and_colors_wide_slow (ChafaCanvas *canvas,
 
     for (i = 0; canvas->config.symbol_map.symbols2 [i].sym [0].c != 0; i++)
         eval_symbol_wide (canvas, wcell_a, wcell_b, i, &best_symbol, &best_eval);
-
-    chafa_leave_mmx ();  /* Make FPU happy again */
 
     /* Output */
 
@@ -478,8 +474,6 @@ pick_symbol_and_colors_fast (ChafaCanvas *canvas,
 
     for (i = 0; i < n_candidates; i++)
         eval_symbol (canvas, wcell, candidates [i].symbol_index, &best_symbol, &best_eval);
-
-    chafa_leave_mmx ();  /* Make FPU happy again */
 
     /* Output */
 
@@ -549,8 +543,6 @@ pick_symbol_and_colors_wide_fast (ChafaCanvas *canvas,
     for (i = 0; i < n_candidates; i++)
         eval_symbol_wide (canvas, wcell_a, wcell_b, candidates [i].symbol_index,
                           &best_symbol, &best_eval);
-
-    chafa_leave_mmx ();  /* Make FPU happy again */
 
     /* Output */
 
@@ -1325,7 +1317,11 @@ draw_all_pixels (ChafaCanvas *canvas, ChafaPixelType src_pixel_type,
                                                   src_width, src_height,
                                                   src_rowstride,
                                                   canvas->pixels,
-                                                  canvas->width_pixels, canvas->height_pixels);
+                                                  canvas->width_pixels, canvas->height_pixels,
+                                                  canvas->config.cell_width,
+                                                  canvas->config.cell_height,
+                                                  halign, valign,
+                                                  tuck);
 
             if (canvas->config.alpha_threshold == 0)
                 canvas->have_alpha = FALSE;
@@ -1415,7 +1411,7 @@ ChafaCanvas *
 chafa_canvas_new (const ChafaCanvasConfig *config)
 {
     ChafaCanvas *canvas;
-    gdouble dither_intensity = 1.0;
+    gfloat dither_intensity = 1.0f;
 
     if (config)
     {
@@ -1445,11 +1441,6 @@ chafa_canvas_new (const ChafaCanvasConfig *config)
         /* Sixels */
         canvas->width_pixels = canvas->config.width * canvas->config.cell_width;
         canvas->height_pixels = canvas->config.height * canvas->config.cell_height;
-
-        /* Ensure height is the biggest multiple of 6 that will fit
-         * in our cells. We don't want a fringe going outside our
-         * bottom cell. */
-        canvas->height_pixels -= canvas->height_pixels % 6;
     }
     else  /* CHAFA_PIXEL_MODE_KITTY or CHAFA_PIXEL_MODE_ITERM2 */
     {

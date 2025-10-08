@@ -5,7 +5,7 @@ dnl ----------------------------
 dnl --- Package configuration ---
 
 m4_define([chafa_major_version], [1])
-m4_define([chafa_minor_version], [15])
+m4_define([chafa_minor_version], [17])
 m4_define([chafa_micro_version], [0])
 
 m4_define([chafa_version], [chafa_major_version.chafa_minor_version.chafa_micro_version])
@@ -37,10 +37,30 @@ AC_DEFINE_UNQUOTED(CHAFA_VERSION, "$CHAFA_VERSION", [Package version string])
 dnl --- Standard setup ---
 
 BASE_CFLAGS="-DGLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_26 \
--Wall -Wextra -Wmissing-prototypes -Wwrite-strings -Wunused-macros -Wundef \
--Wpointer-arith -Werror=format-security"
+-Wall -Wextra \
+-Wcast-qual \
+-Wdisabled-optimization \
+-Wdouble-promotion \
+-Wmissing-prototypes \
+-Wpointer-arith \
+-Wshadow \
+-Wstrict-overflow=2 \
+-Wundef \
+-Wunused-macros \
+-Wwrite-strings \
+-Werror=format-security"
 
-# May want to look into -Wconversion sometime. For now, it's just too much noise.
+# More potential warnings:
+#
+# -Wconversion
+# -Wsign-conversion
+
+# This can cause the build to stop, but there may be local modifications
+# like distro patches etc. that are useful but not strictly conformant. Let's
+# be nice and spare any innocent bystanders.
+if test "x$CHAFA_MAINTAINER" != "x"; then
+  BASE_CFLAGS="-std=c99 $BASE_CFLAGS"
+fi
 
 AC_USE_SYSTEM_EXTENSIONS
 AM_SANITY_CHECK
@@ -60,10 +80,13 @@ LT_INIT([win32-dll])
 
 dnl --- Check for extra compiler warnings ---
 
-AX_CHECK_COMPILE_FLAG([-Wstack-usage=131072],[BASE_CFLAGS="$BASE_CFLAGS -Wstack-usage=131072"],,[-Werror])
+AX_CHECK_COMPILE_FLAG([-Wc11-c2x-compat],[BASE_CFLAGS="$BASE_CFLAGS -Wc11-c2x-compat"],,[-Werror])
+AX_CHECK_COMPILE_FLAG([-Wc99-c11-compat],[BASE_CFLAGS="$BASE_CFLAGS -Wc99-c11-compat"],,[-Werror])
 AX_CHECK_COMPILE_FLAG([-Wfor-loop-analysis],[BASE_CFLAGS="$BASE_CFLAGS -Wfor-loop-analysis"],,[-Werror])
 AX_CHECK_COMPILE_FLAG([-Wlogical-op],[BASE_CFLAGS="$BASE_CFLAGS -Wlogical-op"],,[-Werror])
 AX_CHECK_COMPILE_FLAG([-Wlogical-op-parentheses],[BASE_CFLAGS="$BASE_CFLAGS -Wlogical-op-parentheses"],,[-Werror])
+AX_CHECK_COMPILE_FLAG([-Wstack-usage=131072],[BASE_CFLAGS="$BASE_CFLAGS -Wstack-usage=131072"],,[-Werror])
+AX_CHECK_COMPILE_FLAG([-Wtrampolines],[BASE_CFLAGS="$BASE_CFLAGS -Wtrampolines"],,[-Werror])
 
 dnl --- Required standards ---
 

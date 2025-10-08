@@ -43,13 +43,39 @@ emulators and everything in between.
 </para>
 <para>
 You can specify one or more input files, but the default behavior is slightly
-different with multiple files -- for instance, animations will not loop forever
+different with multiple files; for instance, animations will not loop forever
 when there is more than one input file.
 </para>
 </refsect1>
 
 <refsect1><title>General options</title>
 <variablelist>
+
+<varlistentry>
+<term><option>--files <replaceable>path</replaceable></option></term>
+<listitem><para>
+Read a list of paths to process from <replaceable>path</replaceable>,
+or '-' for stdin. The paths must be separated by newlines.
+</para><para>
+Can be specified multiple times. Any additional paths on the command line
+will be processed last.
+</para></listitem>
+</varlistentry>
+
+<varlistentry>
+<term><option>--files0 <replaceable>path</replaceable></option></term>
+<listitem><para>
+Read a list of paths to process from <replaceable>path</replaceable>,
+or '-' for stdin. The paths must be separated by NUL bytes. This is more
+robust if your file system allows newlines in filenames (as POSIX does).
+Useful in conjunction with other tools that support it, e.g.:
+</para><para>
+<command>find . -type f -print0 | chafa --files0 -</command>
+</para><para>
+Can be specified multiple times. Any additional paths on the command line
+will be processed last.
+</para></listitem>
+</varlistentry>
 
 <varlistentry>
 <term><option>-h, --help</option></term>
@@ -59,7 +85,7 @@ Show a brief help text.
 </varlistentry>
 
 <varlistentry>
-<term><option>--probe <replaceable>ARG</replaceable></option></term>
+<term><option>--probe <replaceable>arg</replaceable></option></term>
 <listitem><para>
 Probe terminal's capabilities and wait for response [auto, on, off].
 A positive real number denotes the maximum time to wait for a response,
@@ -191,13 +217,22 @@ fraction. Defaults to 1/2. This will only be applied in symbol mode.
 </varlistentry>
 
 <varlistentry>
-<term><option>--grid <replaceable>cols</replaceable>x<replaceable>rows</replaceable></option></term>
+<term><option>-g, --grid <replaceable>cols</replaceable>x<replaceable>rows</replaceable></option></term>
 <listitem><para>
 Lay out images in a grid of <replaceable>cols</replaceable> columns and
 <replaceable>rows</replaceable> rows per screenful. Either
 <replaceable>cols</replaceable> or <replaceable>rows</replaceable> may be
 omitted, e.g. --grid 4 or --grid x4, in which case cell allocations
-will be approximately square.
+will be approximately square. If "auto" is specified, dimensions will be
+picked automatically.
+</para></listitem>
+</varlistentry>
+
+<varlistentry>
+<term><option>-l, --label <replaceable>bool</replaceable></option></term>
+<listitem><para>
+Labeling [on, off]. When this is enabled, each image will be labeled with
+its filename. Defaults to off.
 </para></listitem>
 </varlistentry>
 

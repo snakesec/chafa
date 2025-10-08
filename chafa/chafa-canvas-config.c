@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2018-2024 Hans Petter Jansson
+/* Copyright (C) 2018-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -60,11 +60,11 @@ chafa_canvas_config_init (ChafaCanvasConfig *canvas_config)
     canvas_config->dither_mode = CHAFA_DITHER_MODE_NONE;
     canvas_config->dither_grain_width = 4;
     canvas_config->dither_grain_height = 4;
-    canvas_config->dither_intensity = 1.0;
+    canvas_config->dither_intensity = 1.0f;
     canvas_config->fg_color_packed_rgb = 0xffffff;
     canvas_config->bg_color_packed_rgb = 0x000000;
     canvas_config->alpha_threshold = 127;
-    canvas_config->work_factor = 0.5;
+    canvas_config->work_factor = 0.5f;
     canvas_config->preprocessing_enabled = TRUE;
     canvas_config->optimizations = CHAFA_OPTIMIZATION_ALL;
     canvas_config->fg_only_enabled = FALSE;
@@ -477,11 +477,11 @@ chafa_canvas_config_set_transparency_threshold (ChafaCanvasConfig *config, gfloa
 {
     g_return_if_fail (config != NULL);
     g_return_if_fail (config->refs > 0);
-    g_return_if_fail (alpha_threshold >= 0.0);
-    g_return_if_fail (alpha_threshold <= 1.0);
+    g_return_if_fail (alpha_threshold >= 0.0f);
+    g_return_if_fail (alpha_threshold <= 1.0f);
 
     /* Invert the scale; internally it's more like an opacity threshold */
-    config->alpha_threshold = 256.0 * (1.0 - alpha_threshold);
+    config->alpha_threshold = 256.0f * (1.0f - alpha_threshold);
 }
 
 /**
@@ -586,7 +586,7 @@ chafa_canvas_config_set_work_factor (ChafaCanvasConfig *config, gfloat work_fact
 {
     g_return_if_fail (config != NULL);
     g_return_if_fail (config->refs > 0);
-    g_return_if_fail (work_factor >= 0.0 && work_factor <= 1.0);
+    g_return_if_fail (work_factor >= 0.0f && work_factor <= 1.0f);
 
     config->work_factor = work_factor;
 }
@@ -752,7 +752,7 @@ chafa_canvas_config_set_dither_intensity (ChafaCanvasConfig *config, gfloat inte
 {
     g_return_if_fail (config != NULL);
     g_return_if_fail (config->refs > 0);
-    g_return_if_fail (intensity >= 0.0);
+    g_return_if_fail (intensity >= 0.0f);
 
     config->dither_intensity = intensity;
 }

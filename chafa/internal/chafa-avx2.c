@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2018-2024 Hans Petter Jansson
+/* Copyright (C) 2018-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -37,8 +37,8 @@
 #endif
 
 gint
-calc_error_avx2 (const ChafaPixel *pixels, const ChafaColorPair *color_pair,
-                 const guint32 *sym_mask_u32)
+chafa_calc_cell_error_avx2 (const ChafaPixel *pixels, const ChafaColorPair *color_pair,
+                            const guint32 *sym_mask_u32)
 {
     __m256i err_8x_u32 = { 0 };
     __m128i err_4x_u32;
@@ -48,10 +48,10 @@ calc_error_avx2 (const ChafaPixel *pixels, const ChafaColorPair *color_pair,
     const __m128i *sym_mask_4x_p = (const __m128i *) sym_mask_u32;
     gint i;
 
-    fg_4x_u32 = _mm_set1_epi32 (CHAFA_COLOR8_U32 (color_pair->colors [CHAFA_COLOR_PAIR_FG]));
+    fg_4x_u32 = _mm_set1_epi32 (chafa_color8_to_u32 (color_pair->colors [CHAFA_COLOR_PAIR_FG]));
     fg_4x_u64 = _mm256_cvtepu8_epi16 (fg_4x_u32);
 
-    bg_4x_u32 = _mm_set1_epi32 (CHAFA_COLOR8_U32 (color_pair->colors [CHAFA_COLOR_PAIR_BG]));
+    bg_4x_u32 = _mm_set1_epi32 (chafa_color8_to_u32 (color_pair->colors [CHAFA_COLOR_PAIR_BG]));
     bg_4x_u64 = _mm256_cvtepu8_epi16 (bg_4x_u32);
 
     for (i = 0; i < CHAFA_SYMBOL_N_PIXELS / 4; i++)
@@ -81,8 +81,8 @@ calc_error_avx2 (const ChafaPixel *pixels, const ChafaColorPair *color_pair,
 }
 
 void
-calc_colors_avx2 (const ChafaPixel *pixels, ChafaColorAccum *accums_out,
-                  const guint32 *sym_mask_u32)
+chafa_extract_cell_mean_colors_avx2 (const ChafaPixel *pixels, ChafaColorAccum *accums_out,
+                                     const guint32 *sym_mask_u32)
 {
     const __m128i *pixels_4x_p = (const __m128i *) pixels;
     const __m128i *sym_mask_4x_p = (const __m128i *) sym_mask_u32;

@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2019-2024 Hans Petter Jansson
+/* Copyright (C) 2019-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -99,9 +99,9 @@ quantize_pixel (const ChafaPalette *palette, ChafaColorSpace color_space,
     /* Sixel color resolution is only slightly less than 7 bits per channel,
      * so eliminate the low-order bits to get better hash performance. Also
      * mask out the alpha channel. */
-    CHAFA_COLOR8_U32 (cached_color) = CHAFA_COLOR8_U32 (color) & GUINT32_FROM_BE (0xfefefe00);
+    cached_color = chafa_color8_from_u32 (chafa_color8_to_u32 (color) & GUINT32_FROM_BE (0xfefefe00));
 
-    index = chafa_color_hash_lookup (color_hash, CHAFA_COLOR8_U32 (cached_color));
+    index = chafa_color_hash_lookup (color_hash, chafa_color8_to_u32 (cached_color));
 
     if (index < 0)
     {
@@ -116,7 +116,7 @@ quantize_pixel (const ChafaPalette *palette, ChafaColorSpace color_space,
 
         /* Don't insert transparent pixels, since color hash does not store transparency */
         if (index != chafa_palette_get_transparent_index (palette))
-            chafa_color_hash_replace (color_hash, CHAFA_COLOR8_U32 (cached_color), index);
+            chafa_color_hash_replace (color_hash, chafa_color8_to_u32 (cached_color), index);
     }
 
     return index;
@@ -209,7 +209,7 @@ draw_pixels_pass_2_dither (ChafaBatchInfo *batch, const DrawPixelsCtx *ctx,
 static void
 distribute_error (ChafaColorAccum error_in, ChafaColorAccum *error_out_0,
                   ChafaColorAccum *error_out_1, ChafaColorAccum *error_out_2,
-                  ChafaColorAccum *error_out_3, gdouble intensity)
+                  ChafaColorAccum *error_out_3, gfloat intensity)
 {
     gint i;
 
@@ -537,7 +537,7 @@ chafa_indexed_image_draw_pixels (ChafaIndexedImage *indexed_image,
     draw_pixels (&ctx);
 
     memset (indexed_image->pixels + indexed_image->width * dest_height,
-            0,
+            chafa_palette_get_transparent_index (&indexed_image->palette),
             indexed_image->width * (indexed_image->height - dest_height));
 
     smol_scale_destroy (ctx.scale_ctx);

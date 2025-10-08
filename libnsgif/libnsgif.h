@@ -98,7 +98,7 @@ typedef struct gif_animation {
         /** callbacks for bitmap functions */
         gif_bitmap_callback_vt bitmap_callbacks;
         /** pointer to GIF data */
-        unsigned char *gif_data;
+        const unsigned char *gif_data;
         /** width of GIF (may increase during decoding) */
         unsigned int width;
         /** heigth of GIF (may increase during decoding) */
@@ -119,9 +119,9 @@ typedef struct gif_animation {
         /* Internal members are listed below */
 
         /** current index into GIF data */
-        ssize_t buffer_position;
+        size_t buffer_position;
         /** total number of bytes of GIF data available */
-        ssize_t buffer_size;
+        size_t buffer_size;
         /** current number of frame holders */
         unsigned int frame_holders;
         /** index in the colour table for the background colour */
@@ -158,7 +158,7 @@ void gif_create(gif_animation *gif, gif_bitmap_callback_vt *bitmap_callbacks);
  *         - GIF_OK for successful decoding
  *         - GIF_WORKING for successful decoding if more frames are expected
  */
-gif_result gif_initialise(gif_animation *gif, size_t size, unsigned char *data);
+gif_result gif_initialise(gif_animation *gif, size_t size, const unsigned char *data);
 
 /**
  * Decodes a GIF frame.

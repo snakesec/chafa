@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2020-2024 Hans Petter Jansson
+/* Copyright (C) 2020-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -19,8 +19,10 @@
 
 #include "config.h"
 
+#include "chafa.h"
 #include "internal/chafa-batch.h"
 #include "internal/chafa-pixops.h"
+#include "internal/chafa-math-util.h"
 #include "internal/smolscale/smolscale.h"
 
 /* Fixed point multiplier */
@@ -34,9 +36,13 @@
 #define INDEXED_8_CROP_PCT  10
 #define INDEXED_2_CROP_PCT  20
 
+#if 0
+/* Disabled because static asserts aren't in C99 */
+
 /* Ensure there's no overflow in normalize_ch() */
 G_STATIC_ASSERT (FIXED_MULT * INTENSITY_MAX * (gint64) 255 <= G_MAXINT);
 G_STATIC_ASSERT (FIXED_MULT * INTENSITY_MAX * (gint64) -255 >= G_MININT);
+#endif
 
 typedef struct
 {
@@ -485,7 +491,7 @@ prepare_pixels_1_worker_nearest (ChafaBatchInfo *batch, PrepareContext *prep_ctx
     gint rowstride;
     PreparePixelsBatch1Ret *ret;
 
-    ret = g_new (PreparePixelsBatch1Ret, 1);
+    ret = g_new0 (PreparePixelsBatch1Ret, 1);
     batch->ret_p = ret;
 
     dest_y = batch->first_row;
@@ -754,9 +760,48 @@ chafa_prepare_pixel_data_for_symbols (const ChafaPalette *palette,
                                       gint src_rowstride,
                                       ChafaPixel *dest_pixels,
                                       gint dest_width,
-                                      gint dest_height)
+                                      gint dest_height,
+                                      gint cell_width,
+                                      gint cell_height,
+                                      ChafaAlign halign,
+                                      ChafaAlign valign,
+                                      ChafaTuck tuck)
 {
     PrepareContext prep_ctx = { 0 };
+    gint placement_x, placement_y;
+    gint placement_width, placement_height;
+
+    /* Convert the destination dimensions from symbol matrix geometry to real
+     * geometry (just for the calculation) for correct image sizing. */
+    chafa_tuck_and_align (src_width, src_height,
+                          (dest_width / CHAFA_SYMBOL_WIDTH_PIXELS) * cell_width,
+                          (dest_height / CHAFA_SYMBOL_HEIGHT_PIXELS) * cell_height,
+                          halign, valign,
+                          tuck,
+                          &placement_x, &placement_y,
+                          &placement_width, &placement_height);
+
+    /* Rounding the placement edges to cell boundaries prevents artifacts
+     * in the first/last row/col containing the actual image,
+     * when tuck == FIT or SHRINK_TO_FIT. */
+
+    /* First image row/col rounds *down* to the nearest cell boundary. */
+    placement_x -= placement_x % cell_width;
+    placement_y -= placement_y % cell_height;
+
+    /* Last image row/col rounds *up* to the nearest cell boundary.
+     *
+     * Note: If the left/top edge is on a cell boundary (which it already is),
+     * and the width/height is a multiple of the cell width/height,
+     * then the right/bottom edge is also on a cell boundary. */
+    placement_width = chafa_round_up_to_multiple_of (placement_width, cell_width);
+    placement_height = chafa_round_up_to_multiple_of (placement_height, cell_height);
+
+    /* Convert the placement dimensions from real geometry to symbol matrix geometry. */
+    placement_x = (placement_x / cell_width) * CHAFA_SYMBOL_WIDTH_PIXELS,
+    placement_y = (placement_y / cell_height) * CHAFA_SYMBOL_HEIGHT_PIXELS,
+    placement_width = (placement_width / cell_width) * CHAFA_SYMBOL_WIDTH_PIXELS,
+    placement_height = (placement_height / cell_height) * CHAFA_SYMBOL_HEIGHT_PIXELS,
 
     prep_ctx.palette = palette;
     prep_ctx.dither = dither;
@@ -779,17 +824,31 @@ chafa_prepare_pixel_data_for_symbols (const ChafaPalette *palette,
     prep_ctx.dest_width = dest_width;
     prep_ctx.dest_height = dest_height;
 
-    prep_ctx.scale_ctx = smol_scale_new_simple (prep_ctx.src_pixels,
-                                                (SmolPixelType) prep_ctx.src_pixel_type,
-                                                prep_ctx.src_width,
-                                                prep_ctx.src_height,
-                                                prep_ctx.src_rowstride,
-                                                NULL,
-                                                SMOL_PIXEL_RGBA8_UNASSOCIATED,  /* FIXME: Premul */
-                                                prep_ctx.dest_width,
-                                                prep_ctx.dest_height,
-                                                prep_ctx.dest_width * sizeof (guint32),
-                                                SMOL_NO_FLAGS);
+    prep_ctx.scale_ctx = smol_scale_new_full (/* Source */
+                                              prep_ctx.src_pixels,
+                                              (SmolPixelType) prep_ctx.src_pixel_type,
+                                              prep_ctx.src_width,
+                                              prep_ctx.src_height,
+                                              prep_ctx.src_rowstride,
+                                              /* Fill */
+                                              NULL,
+                                              SMOL_PIXEL_RGBA8_UNASSOCIATED,
+                                              /* Destination */
+                                              NULL,
+                                              SMOL_PIXEL_RGBA8_UNASSOCIATED,  /* FIXME: Premul */
+                                              prep_ctx.dest_width,
+                                              prep_ctx.dest_height,
+                                              prep_ctx.dest_width * sizeof (guint32),
+                                              /* Placement */
+                                              placement_x * SMOL_SUBPIXEL_MUL,
+                                              placement_y * SMOL_SUBPIXEL_MUL,
+                                              placement_width * SMOL_SUBPIXEL_MUL,
+                                              placement_height * SMOL_SUBPIXEL_MUL,
+                                              /* Extra args */
+                                              SMOL_COMPOSITE_SRC_CLEAR_DEST,
+                                              SMOL_NO_FLAGS,
+                                              NULL,
+                                              &prep_ctx);
 
     prepare_pixels_pass_1 (&prep_ctx);
     prepare_pixels_pass_2 (&prep_ctx);

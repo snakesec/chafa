@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright © 2019-2024 Hans Petter Jansson. See COPYING for details. */
+/* Copyright © 2019-2025 Hans Petter Jansson. See COPYING for details. */
 
 #include <assert.h> /* assert */
 #include <stdlib.h> /* malloc, free, alloca */
@@ -808,7 +808,7 @@ find_repacks (const SmolImplementation **implementations,
               const SmolRepackMeta **src_repack, const SmolRepackMeta **dest_repack)
 {
     int src_impl, dest_impl;
-    const SmolRepackMeta *src_meta, *dest_meta = NULL;
+    const SmolRepackMeta *src_meta = NULL, *dest_meta = NULL;
     uint16_t src_to_mid_sig, mid_to_dest_sig;
     uint16_t sig_mask;
     int reorder_dest_alpha_ch;
@@ -858,7 +858,7 @@ find_repacks (const SmolImplementation **implementations,
                     do_reorder (mid_order, dest_order,
                                 reorder_meta [SMOL_REPACK_SIGNATURE_GET_REORDER (dest_meta->signature)].dest);
 
-                    if (*((uint32_t *) dest_order) == *((uint32_t *) dest_pmeta->order))
+                    if (*((const uint32_t *) dest_order) == *((const uint32_t *) dest_pmeta->order))
                     {
                         /* Success */
                         goto out;
@@ -905,6 +905,8 @@ get_implementations (SmolScaleCtx *scale_ctx, const void *color_pixel, SmolPixel
     const SmolRepackMeta *src_rmeta, *dest_rmeta;
     SmolAlphaType internal_alpha = SMOL_ALPHA_PREMUL8;
     const SmolImplementation *implementations [IMPLEMENTATION_MAX];
+    uint64_t color_pixel_internal [2];
+    uint64_t color_pixel_as_src [2];
     int i = 0;
 
     if (color_pixel)
@@ -1003,21 +1005,28 @@ get_implementations (SmolScaleCtx *scale_ctx, const void *color_pixel, SmolPixel
         {
             SmolPixelType color_ptype;
             const SmolPixelTypeMeta *color_pmeta;
-            const SmolRepackMeta *color_rmeta;
+            const SmolRepackMeta *color_in_rmeta, *color_out_rmeta;
 
             color_ptype = get_host_pixel_type (color_pixel_type);
             color_pmeta = &pixel_type_meta [color_ptype];
 
             find_repacks (implementations,
-                          color_pmeta->storage, scale_ctx->storage_type, dest_pmeta->storage,
-                          color_pmeta->alpha, internal_alpha, dest_pmeta->alpha,
+                          color_pmeta->storage, scale_ctx->storage_type, src_pmeta->storage,
+                          color_pmeta->alpha, internal_alpha, src_pmeta->alpha,
                           SMOL_GAMMA_SRGB_COMPRESSED, scale_ctx->gamma_type, SMOL_GAMMA_SRGB_COMPRESSED,
-                          color_pmeta, dest_pmeta,
-                          &color_rmeta, NULL);
+                          color_pmeta, src_pmeta,
+                          &color_in_rmeta, &color_out_rmeta);
 
-            SMOL_ASSERT (color_rmeta != NULL);
+            SMOL_ASSERT (color_in_rmeta != NULL);
+            SMOL_ASSERT (color_out_rmeta != NULL);
 
-            color_rmeta->repack_row_func (color_pixel, scale_ctx->color_pixel, 1);
+            /* We need the fill color to have the same internal byte order as
+             * src. Currently, the simplest way to achieve this is to unpack the color,
+             * repack it to the same format as src, then unpacking it to internal again. */
+
+            color_in_rmeta->repack_row_func (color_pixel, color_pixel_internal, 1);
+            color_out_rmeta->repack_row_func (color_pixel_internal, color_pixel_as_src, 1);
+            src_rmeta->repack_row_func (color_pixel_as_src, scale_ctx->color_pixel, 1);
         }
         else
         {
@@ -1043,7 +1052,8 @@ get_implementations (SmolScaleCtx *scale_ctx, const void *color_pixel, SmolPixel
         SmolVFilterFunc *vfilter_func =
             implementations [i]->vfilter_funcs [scale_ctx->storage_type] [scale_ctx->vdim.filter_type];
         SmolCompositeOverColorFunc *composite_over_color_func =
-            implementations [i]->composite_over_color_funcs [scale_ctx->storage_type];
+            implementations [i]->composite_over_color_funcs
+                [scale_ctx->storage_type] [scale_ctx->gamma_type] [internal_alpha];
         SmolCompositeOverDestFunc *composite_over_dest_func =
             implementations [i]->composite_over_dest_funcs [scale_ctx->storage_type];
         SmolClearFunc *clear_dest_func =
@@ -1244,7 +1254,7 @@ smol_scale_new_simple (const void *src_pixels,
 {
     SmolScaleCtx *scale_ctx;
 
-    scale_ctx = calloc (sizeof (SmolScaleCtx), 1);
+    scale_ctx = calloc (1,sizeof (SmolScaleCtx));
     smol_scale_init (scale_ctx,
                      src_pixels,
                      src_pixel_type,
@@ -1344,7 +1354,7 @@ smol_scale_new_full (const void *src_pixels,
 {
     SmolScaleCtx *scale_ctx;
 
-    scale_ctx = calloc (sizeof (SmolScaleCtx), 1);
+    scale_ctx = calloc (1, sizeof (SmolScaleCtx));
     smol_scale_init (scale_ctx,
                      src_pixels,
                      src_pixel_type,

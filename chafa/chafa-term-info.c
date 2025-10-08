@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2020-2024 Hans Petter Jansson
+/* Copyright (C) 2020-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -103,6 +103,14 @@
  * @CHAFA_TERM_SEQ_RESET_DEFAULT_BG: Reset the default BG color to the terminal's default.
  * @CHAFA_TERM_SEQ_SET_DEFAULT_BG: Set the default BG to a specific RGB color.
  * @CHAFA_TERM_SEQ_QUERY_DEFAULT_BG: Query the default BG color.
+ * @CHAFA_TERM_SEQ_QUERY_PRIMARY_DEVICE_ATTRIBUTES: Query the primary device attributes.
+ * @CHAFA_TERM_SEQ_PRIMARY_DEVICE_ATTRIBUTES: Indicate the primary device attributes.
+ * @CHAFA_TERM_SEQ_QUERY_CELL_SIZE_PX: Query the character cell size in pixels.
+ * @CHAFA_TERM_SEQ_CELL_SIZE_PX: Indicate the character cell size in pixels.
+ * @CHAFA_TERM_SEQ_QUERY_TEXT_AREA_SIZE_CELLS: Query the text area size in character cells.
+ * @CHAFA_TERM_SEQ_TEXT_AREA_SIZE_CELLS: Indicate the text area size in character cells.
+ * @CHAFA_TERM_SEQ_QUERY_TEXT_AREA_SIZE_PX: Query the text area size in pixels.
+ * @CHAFA_TERM_SEQ_TEXT_AREA_SIZE_PX: Indicate the text area size in pixels.
  * @CHAFA_TERM_SEQ_RETURN_KEY: Return key.
  * @CHAFA_TERM_SEQ_BACKSPACE_KEY: Backspace key.
  * @CHAFA_TERM_SEQ_TAB_KEY: Tab key.
@@ -214,6 +222,7 @@ struct ChafaTermInfo
     gchar *unparsed_str [CHAFA_TERM_SEQ_MAX];
     guint8 pixel_passthrough_needed [CHAFA_PIXEL_MODE_MAX];
     guint8 inherit_seq [CHAFA_TERM_SEQ_MAX];
+    ChafaTermQuirks quirks;
     ChafaSymbolTags safe_symbol_tags;
 };
 
@@ -856,7 +865,7 @@ chafa_term_info_unref (ChafaTermInfo *term_info)
  * next operation on this data structure. Make a copy using g_strdup() if
  * you need to keep it around.
  *
- * Returns: The name for this #TermInfo, or %NULL
+ * Returns: The name for this #ChafaTermInfo, or %NULL
  *
  * Since: 1.16
  **/
@@ -1078,7 +1087,7 @@ chafa_term_info_get_passthrough_type (ChafaTermInfo *term_info)
 }
 
 /**
- * chafa_term_info_get_pixel_passthrough_needed:
+ * chafa_term_info_get_is_pixel_passthrough_needed:
  * @term_info: A #ChafaTermInfo
  * @pixel_mode: A #ChafaPixelMode
  *
@@ -1100,7 +1109,7 @@ chafa_term_info_get_is_pixel_passthrough_needed (ChafaTermInfo *term_info,
 }
 
 /**
- * chafa_term_info_set_pixel_passthrough_needed:
+ * chafa_term_info_set_is_pixel_passthrough_needed:
  * @term_info: A #ChafaTermInfo
  * @pixel_mode: A #ChafaPixelMode
  * @pixel_passthrough_needed: A boolean indicating whether passthrough is needed
@@ -1118,6 +1127,41 @@ chafa_term_info_set_is_pixel_passthrough_needed (ChafaTermInfo *term_info,
     g_return_if_fail (pixel_mode < CHAFA_PIXEL_MODE_MAX);
 
     term_info->pixel_passthrough_needed [pixel_mode] = pixel_passthrough_needed ? 1 : 0;
+}
+
+/**
+ * chafa_term_info_get_quirks:
+ * @term_info: A #ChafaTermInfo
+ *
+ * Gets the quirks associated with @term_info.
+ *
+ * Returns: The #ChafaTermQuirks flags
+ *
+ * Since: 1.16
+ **/
+ChafaTermQuirks
+chafa_term_info_get_quirks (ChafaTermInfo *term_info)
+{
+    g_return_val_if_fail (term_info != NULL, 0);
+
+    return term_info->quirks;
+}
+
+/**
+ * chafa_term_info_set_quirks:
+ * @term_info: A #ChafaTermInfo
+ * @quirks: A set of #ChafaTermQuirks flags
+ *
+ * Assigns a set of quirks to @term_info.
+ *
+ * Since: 1.16
+ **/
+void
+chafa_term_info_set_quirks (ChafaTermInfo *term_info, ChafaTermQuirks quirks)
+{
+    g_return_if_fail (term_info != NULL);
+
+    term_info->quirks = quirks;
 }
 
 /**
@@ -1453,7 +1497,7 @@ chafa_term_info_parse_seq (ChafaTermInfo *term_info, ChafaTermSeq seq,
  * @input: Pointer to pointer to input data
  * @input_len: Pointer to maximum input data length
  * @args_out: Pointer to parsed argument values
- * @args_out_len: Pointer to storage for argument count
+ * @n_args_out: Pointer to storage for argument count
  *
  * Attempts to parse a terminal sequence from an input data array. If successful,
  * #CHAFA_PARSE_SUCCESS will be returned, the @input pointer will be advanced and
@@ -1463,7 +1507,7 @@ chafa_term_info_parse_seq (ChafaTermInfo *term_info, ChafaTermSeq seq,
  * which must have room for up to #CHAFA_TERM_SEQ_ARGS_MAX elements.
  *
  * The number of parsed arguments is returned in @n_args_out. This is useful for
- * seqs with a variable number of arguments, like #PRIMARY_DEVICE_ATTRIBUTES.
+ * seqs with a variable number of arguments, like #CHAFA_TERM_SEQ_PRIMARY_DEVICE_ATTRIBUTES.
  *
  * Either or both of @args_out and @n_args_out can be %NULL, in which case
  * nothing is returned for that parameter.
@@ -1635,6 +1679,7 @@ chafa_term_info_chain (ChafaTermInfo *outer, ChafaTermInfo *inner)
             = inner->pixel_passthrough_needed [i] | outer->pixel_passthrough_needed [i];
 
     chained->safe_symbol_tags |= inner->safe_symbol_tags & outer->safe_symbol_tags;
+    chained->quirks = inner->quirks | outer->quirks;
 
     outer_name = chafa_term_info_get_name (outer);
     inner_name = chafa_term_info_get_name (inner);

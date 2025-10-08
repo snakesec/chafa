@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright © 2019-2024 Hans Petter Jansson. See COPYING for details. */
+/* Copyright © 2019-2025 Hans Petter Jansson. See COPYING for details. */
 
 /* If you're just going to use Smolscale in your project, you don't have to
  * worry about anything in here. The public API and documentation, such as
@@ -288,7 +288,7 @@ typedef struct
     SmolInitFunc *init_v_func;
     SmolHFilterFunc *hfilter_funcs [SMOL_STORAGE_MAX] [SMOL_FILTER_MAX];
     SmolVFilterFunc *vfilter_funcs [SMOL_STORAGE_MAX] [SMOL_FILTER_MAX];
-    SmolCompositeOverColorFunc *composite_over_color_funcs [SMOL_STORAGE_MAX];
+    SmolCompositeOverColorFunc *composite_over_color_funcs [SMOL_STORAGE_MAX] [SMOL_GAMMA_MAX] [SMOL_ALPHA_MAX];
     SmolCompositeOverDestFunc *composite_over_dest_funcs [SMOL_STORAGE_MAX];
     SmolClearFunc *clear_funcs [SMOL_STORAGE_MAX];
     const SmolRepackMeta *repack_meta;

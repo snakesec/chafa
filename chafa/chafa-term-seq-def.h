@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2020-2024 Hans Petter Jansson
+/* Copyright (C) 2020-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -2742,6 +2742,8 @@ CHAFA_TERM_SEQ_DEF(query_text_area_size_cells, QUERY_TEXT_AREA_SIZE_CELLS, 0, no
  * chafa_term_info_emit_text_area_size_cells:
  * @term_info: A #ChafaTermInfo
  * @dest: String destination
+ * @height_cells: Text area height in cells
+ * @width_cells: Text area width in cells
  *
  * Prints the control sequence for #CHAFA_TERM_SEQ_TEXT_AREA_SIZE_CELLS.
  *
@@ -2776,6 +2778,8 @@ CHAFA_TERM_SEQ_DEF(query_text_area_size_px, QUERY_TEXT_AREA_SIZE_PX, 0, none, ch
  * chafa_term_info_emit_text_area_size_px:
  * @term_info: A #ChafaTermInfo
  * @dest: String destination
+ * @height_px: Text area height in pixels
+ * @width_px: Text area width in pixels
  *
  * Prints the control sequence for #CHAFA_TERM_SEQ_TEXT_AREA_SIZE_PX.
  *
@@ -2810,6 +2814,8 @@ CHAFA_TERM_SEQ_DEF(query_cell_size_px, QUERY_CELL_SIZE_PX, 0, none, char)
  * chafa_term_info_emit_cell_size_px:
  * @term_info: A #ChafaTermInfo
  * @dest: String destination
+ * @height_px: Cell height in pixels
+ * @width_px: Cell width in pixels
  *
  * Prints the control sequence for #CHAFA_TERM_SEQ_CELL_SIZE_PX.
  *
@@ -2822,6 +2828,62 @@ CHAFA_TERM_SEQ_DEF(query_cell_size_px, QUERY_CELL_SIZE_PX, 0, none, char)
  * Since: 1.16
  **/
 CHAFA_TERM_SEQ_DEF(cell_size_px, CELL_SIZE_PX, 2, none, guint, CHAFA_TERM_SEQ_ARGS guint height_px, guint width_px)
+
+/* --- Available in 1.18+ --- */
+
+#undef CHAFA_TERM_SEQ_AVAILABILITY
+#define CHAFA_TERM_SEQ_AVAILABILITY CHAFA_AVAILABLE_IN_1_18
+
+/**
+ * chafa_term_info_emit_begin_hyperlink:
+ * @term_info: A #ChafaTermInfo
+ * @dest: String destination
+ *
+ * Prints the control sequence for #CHAFA_TERM_SEQ_BEGIN_HYPERLINK.
+ *
+ * @dest must have enough space to hold
+ * #CHAFA_TERM_SEQ_LENGTH_MAX bytes, even if the emitted sequence is
+ * shorter. The output will not be zero-terminated.
+ *
+ * Returns: Pointer to first byte after emitted string
+ *
+ * Since: 1.18
+ **/
+CHAFA_TERM_SEQ_DEF(begin_hyperlink, BEGIN_HYPERLINK, 0, none, char)
+
+/**
+ * chafa_term_info_emit_begin_hyperlink_anchor:
+ * @term_info: A #ChafaTermInfo
+ * @dest: String destination
+ *
+ * Prints the control sequence for #CHAFA_TERM_SEQ_BEGIN_HYPERLINK_ANCHOR.
+ *
+ * @dest must have enough space to hold
+ * #CHAFA_TERM_SEQ_LENGTH_MAX bytes, even if the emitted sequence is
+ * shorter. The output will not be zero-terminated.
+ *
+ * Returns: Pointer to first byte after emitted string
+ *
+ * Since: 1.18
+ **/
+CHAFA_TERM_SEQ_DEF(begin_hyperlink_anchor, BEGIN_HYPERLINK_ANCHOR, 0, none, char)
+
+/**
+ * chafa_term_info_emit_end_hyperlink:
+ * @term_info: A #ChafaTermInfo
+ * @dest: String destination
+ *
+ * Prints the control sequence for #CHAFA_TERM_SEQ_END_HYPERLINK.
+ *
+ * @dest must have enough space to hold
+ * #CHAFA_TERM_SEQ_LENGTH_MAX bytes, even if the emitted sequence is
+ * shorter. The output will not be zero-terminated.
+ *
+ * Returns: Pointer to first byte after emitted string
+ *
+ * Since: 1.18
+ **/
+CHAFA_TERM_SEQ_DEF(end_hyperlink, END_HYPERLINK, 0, none, char)
 
 #undef CHAFA_TERM_SEQ_AVAILABILITY
 

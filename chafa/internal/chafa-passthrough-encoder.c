@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2018-2024 Hans Petter Jansson
+/* Copyright (C) 2018-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -19,6 +19,7 @@
 
 #include "config.h"
 
+#include <string.h>  /* strlen */
 #include "chafa.h"
 #include "internal/chafa-passthrough-encoder.h"
 

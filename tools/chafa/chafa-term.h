@@ -1,8 +1,8 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2024 Hans Petter Jansson
+/* Copyright (C) 2024-2025 Hans Petter Jansson
  *
- * This file is part of Chafa, a program that turns images into character art.
+ * This file is part of Chafa, a program that shows pictures on text terminals.
  *
  * Chafa is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published
@@ -27,8 +27,10 @@ G_BEGIN_DECLS
 
 typedef struct ChafaTerm ChafaTerm;
 
-ChafaTerm *chafa_term_get_default (void);
+ChafaTerm *chafa_term_new (ChafaTermInfo *term_info, gint in_fd, gint out_fd, gint err_fd);
 void chafa_term_destroy (ChafaTerm *term);
+
+ChafaTerm *chafa_term_get_default (void);
 
 gint chafa_term_get_buffer_max (ChafaTerm *term);
 void chafa_term_set_buffer_max (ChafaTerm *term, gint max);
@@ -39,7 +41,7 @@ ChafaEvent *chafa_term_read_event (ChafaTerm *term, guint timeout_ms);
 
 void chafa_term_write (ChafaTerm *term, gconstpointer data, gint len);
 gint chafa_term_print (ChafaTerm *term, const gchar *format, ...) G_GNUC_PRINTF (2, 3);
-void chafa_term_print_seq (ChafaTerm *term, ChafaTermSeq seq, ...);
+gint chafa_term_print_seq (ChafaTerm *term, ChafaTermSeq seq, ...);
 gboolean chafa_term_flush (ChafaTerm *term);
 
 void chafa_term_write_err (ChafaTerm *term, gconstpointer data, gint len);

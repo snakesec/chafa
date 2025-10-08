@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2020-2024 Hans Petter Jansson
+/* Copyright (C) 2020-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -80,6 +80,7 @@ strcmp_wrap (const gchar *a, const gchar *b)
 #define VERSION_NONE NULL
 #define INHERIT_NONE NULL
 #define PIXEL_PT_NONE NULL
+#define QUIRKS_NONE 0
 
 /* Common symbol capabilities */
 #define LINUX_CONSOLE_SYMS (CHAFA_SYMBOL_TAG_ASCII)
@@ -151,9 +152,51 @@ typedef struct
     const ChafaTermSeq *inherit_seqs;
     ChafaPassthrough passthrough;
     const PixelModePassthrough *pixel_pt;
+    ChafaTermQuirks quirks;
     ChafaSymbolTags safe_symbol_tags;
 }
 TermDef;
+
+static const SeqStr vt100_seqs [] =
+{
+    { CHAFA_TERM_SEQ_RESET_TERMINAL_SOFT, "\033[!p" },
+    { CHAFA_TERM_SEQ_RESET_TERMINAL_HARD, "\033c" },
+    { CHAFA_TERM_SEQ_RESET_ATTRIBUTES, "\033[0m" },
+    { CHAFA_TERM_SEQ_CLEAR, "\033[2J" },
+    { CHAFA_TERM_SEQ_ENABLE_BOLD, "\033[1m" },
+    { CHAFA_TERM_SEQ_INVERT_COLORS, "\033[7m" },
+    { CHAFA_TERM_SEQ_CURSOR_TO_TOP_LEFT, "\033[0H" },
+    { CHAFA_TERM_SEQ_CURSOR_TO_BOTTOM_LEFT, "\033[9999;1H" },
+    { CHAFA_TERM_SEQ_CURSOR_TO_POS, "\033[%2;%1H" },
+    { CHAFA_TERM_SEQ_CURSOR_UP, "\033[%1A" },
+    { CHAFA_TERM_SEQ_CURSOR_UP_1, "\033[A" },
+    { CHAFA_TERM_SEQ_CURSOR_DOWN, "\033[%1B" },
+    { CHAFA_TERM_SEQ_CURSOR_DOWN_1, "\033[B" },
+    { CHAFA_TERM_SEQ_CURSOR_LEFT, "\033[%1D" },
+    { CHAFA_TERM_SEQ_CURSOR_LEFT_1, "\033[D" },
+    { CHAFA_TERM_SEQ_CURSOR_RIGHT, "\033[%1C" },
+    { CHAFA_TERM_SEQ_CURSOR_RIGHT_1, "\033[C" },
+    { CHAFA_TERM_SEQ_CURSOR_UP_SCROLL, "\033M" },
+    { CHAFA_TERM_SEQ_CURSOR_DOWN_SCROLL, "\033D" },
+    { CHAFA_TERM_SEQ_INSERT_CELLS, "\033[%1@" },
+    { CHAFA_TERM_SEQ_DELETE_CELLS, "\033[%1P" },
+    { CHAFA_TERM_SEQ_INSERT_ROWS, "\033[%1L" },
+    { CHAFA_TERM_SEQ_DELETE_ROWS, "\033[%1M" },
+    { CHAFA_TERM_SEQ_SET_SCROLLING_ROWS, "\033[%1;%2r" },
+    { CHAFA_TERM_SEQ_ENABLE_INSERT, "\033[4h" },
+    { CHAFA_TERM_SEQ_DISABLE_INSERT,"\033[4l" },
+    { CHAFA_TERM_SEQ_ENABLE_CURSOR, "\033[?25h" },
+    { CHAFA_TERM_SEQ_DISABLE_CURSOR, "\033[?25l" },
+    { CHAFA_TERM_SEQ_ENABLE_ECHO, "\033[12l" },
+    { CHAFA_TERM_SEQ_DISABLE_ECHO, "\033[12h" },
+    { CHAFA_TERM_SEQ_ENABLE_WRAP, "\033[?7h" },
+    { CHAFA_TERM_SEQ_DISABLE_WRAP, "\033[?7l" },
+    { CHAFA_TERM_SEQ_RESET_SCROLLING_ROWS, "\033[r" },
+    { CHAFA_TERM_SEQ_SAVE_CURSOR_POS, "\033[s" },
+    { CHAFA_TERM_SEQ_RESTORE_CURSOR_POS, "\033[u" },
+
+    { CHAFA_TERM_SEQ_MAX, NULL }
+};
 
 static const SeqStr vt220_seqs [] =
 {
@@ -202,12 +245,14 @@ static const SeqStr vt220_seqs [] =
     { CHAFA_TERM_SEQ_PRIMARY_DEVICE_ATTRIBUTES, "\033[?%vc" },
 
     { CHAFA_TERM_SEQ_RESET_DEFAULT_FG, "\033]110\033\\" },
-    { CHAFA_TERM_SEQ_SET_DEFAULT_FG, "\033]10;rgb:%1/%2/%3\e\\" },
+    { CHAFA_TERM_SEQ_SET_DEFAULT_FG, "\033]10;rgb:%1/%2/%3\033\\" },
     { CHAFA_TERM_SEQ_QUERY_DEFAULT_FG, "\033]10;?\033\\" },
 
     { CHAFA_TERM_SEQ_RESET_DEFAULT_BG, "\033]111\033\\" },
-    { CHAFA_TERM_SEQ_SET_DEFAULT_BG, "\033]11;rgb:%1/%2/%3\e\\" },
+    { CHAFA_TERM_SEQ_SET_DEFAULT_BG, "\033]11;rgb:%1/%2/%3\033\\" },
     { CHAFA_TERM_SEQ_QUERY_DEFAULT_BG, "\033]11;?\033\\" },
+
+    /* XTWINOPS */
 
     { CHAFA_TERM_SEQ_QUERY_TEXT_AREA_SIZE_CELLS, "\033[18t" },
     { CHAFA_TERM_SEQ_TEXT_AREA_SIZE_CELLS, "\033[8;%1;%2t" },
@@ -217,6 +262,12 @@ static const SeqStr vt220_seqs [] =
 
     { CHAFA_TERM_SEQ_QUERY_CELL_SIZE_PX, "\033[16t" },
     { CHAFA_TERM_SEQ_CELL_SIZE_PX, "\033[6;%1;%2t" },
+
+    /* OSC 8 hyperlinks */
+
+    { CHAFA_TERM_SEQ_BEGIN_HYPERLINK, "\033]8;;" },
+    { CHAFA_TERM_SEQ_BEGIN_HYPERLINK_ANCHOR, "\033\\" },
+    { CHAFA_TERM_SEQ_END_HYPERLINK, "\033]8;;\033\\" },
 
     { CHAFA_TERM_SEQ_MAX, NULL }
 };
@@ -533,105 +584,131 @@ static const SeqStr *fallback_list [] =
 
 static const TermDef term_def [] =
 {
+    /* Mainline alacritty doesn't support sixels, but there's a patch for it:
+     * https://github.com/alacritty/alacritty/pull/4763
+     * It can only be detected interactively. It has the overshoot quirk. */
     { TERM_TYPE_TERM, "alacritty", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "alacritty", 10 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      CHAFA_TERM_QUIRK_SIXEL_OVERSHOOT, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "apple", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "Apple_Terminal", 0 } },
       { vt220_seqs, color_256_seqs, color_16_seqs, color_8_seqs }, INHERIT_NONE,
-      CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "contour", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERMINAL_NAME", "contour", 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "ctx", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "CTX_BACKEND", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        rep_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        rep_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "eat", "truecolor", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "eat-truecolor", 10 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "eat", "256color", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "eat-256color", 10 } },
       { vt220_seqs, color_256_seqs, color_16_seqs, color_8_seqs, sixel_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "eat", "16color", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "eat-16color", 10 } },
       { vt220_seqs, color_16_seqs, color_8_seqs, sixel_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "eat", "color", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "eat-color", 10 } },
       { vt220_seqs, color_8_seqs, sixel_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "eat", "mono", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "eat-mono", 10 } },
       { vt220_seqs, sixel_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "eat", "truecolor", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "EAT_SHELL_INTEGRATION_DIR", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+        QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* FbTerm can use 256 colors through a private extension; see fbterm(1) */
     { TERM_TYPE_TERM, "fbterm", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "fbterm", 10 } },
       { vt220_seqs, color_fbterm_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "foot", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "foot", 10 },
         { ENV_OP_INCL, ENV_CMP_PREFIX, "TERM", "foot-", 10 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "ghostty", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "xterm-ghostty", 10 },
-        { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "ghostty", 0 } },
+        { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "ghostty", 0 },
+        { ENV_OP_INCL, ENV_CMP_ISSET,  "GHOSTTY_BIN_DIR", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
         kitty_seqs, kitty_virt_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE,
-        PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
+
+    /* GNU/Hurd console */
+    { TERM_TYPE_TERM, "hurd", VARIANT_NONE, VERSION_NONE,
+      { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "hurd", 10 } },
+      { vt100_seqs, color_8_seqs },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_CONSOLE_SYMS },
 
     { TERM_TYPE_TERM, "iterm", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "LC_TERMINAL", "iTerm2", 0 },
         { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "iTerm.app", 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        iterm2_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        iterm2_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "kitty", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "xterm-kitty", 10 },
         { ENV_OP_INCL, ENV_CMP_ISSET,  "KITTY_PID", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
         kitty_seqs, kitty_virt_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE,
-        PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "konsole", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "KONSOLE_VERSION", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "konsole", VARIANT_NONE, "220370",
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "KONSOLE_VERSION", NULL, 0 },
         { ENV_OP_EXCL, ENV_CMP_VER_GE, "KONSOLE_VERSION", "220370", 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      CHAFA_TERM_QUIRK_SIXEL_OVERSHOOT, LINUX_DESKTOP_SYMS },
 
     /* The 'lf' file browser will choke if there are extra sequences in front
      * of a sixel image, so we need to be polite to it. */
     { TERM_TYPE_APP,  "lf", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "LF_LEVEL", NULL, 0 } },
       { lf_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      lf_inherit_seqs, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      lf_inherit_seqs, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* If TERM is "linux", we're probably on the Linux console, which supports
      * 16 colors only. It also sets COLORTERM=1.
@@ -644,12 +721,16 @@ static const TermDef term_def [] =
     { TERM_TYPE_TERM, "linux", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "linux", 10 } },
       { vt220_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_CONSOLE_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_CONSOLE_SYMS },
 
     { TERM_TYPE_TERM, "mintty", VARIANT_NONE, VERSION_NONE,
-      { { ENV_OP_INCL, ENV_CMP_EXACT, "TERM", "mintty", 10 } },
-      { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, WIN_TERMINAL_SYMS },
+      { { ENV_OP_INCL, ENV_CMP_EXACT, "TERM", "mintty", 10 },
+        { ENV_OP_INCL, ENV_CMP_EXACT, "TERM_PROGRAM", "mintty", 0 } },
+      { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
+        iterm2_seqs, sixel_seqs },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      CHAFA_TERM_QUIRK_SIXEL_OVERSHOOT, WIN_TERMINAL_SYMS },
 
     /* mlterm's truecolor support seems to be broken; it looks like a color
      * allocation issue. This affects character cells, but not sixels. */
@@ -657,38 +738,43 @@ static const TermDef term_def [] =
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "mlterm", 10 },
         { ENV_OP_INCL, ENV_CMP_ISSET,  "MLTERM", NULL, 0 } },
       { vt220_seqs, color_256_seqs, color_16_seqs, color_8_seqs, iterm2_seqs,
-        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      CHAFA_TERM_QUIRK_SIXEL_OVERSHOOT, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_APP,  "neovim", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "NVIM", NULL, 0 } },
       { vt220_seqs, color_256_seqs, color_16_seqs, color_8_seqs }, INHERIT_NONE,
-      CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_APP,  "neovim", "truecolor", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "COLORTERM", "truecolor", 0 },
         { ENV_OP_INCL, ENV_CMP_EXACT,  "NVIM_TUI_ENABLE_TRUE_COLOR", "1", 0 },
         { ENV_OP_EXCL, ENV_CMP_ISSET,  "NVIM", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "rio", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "rio", 10 },
         { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "rio", 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
         iterm2_seqs, sixel_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      CHAFA_TERM_QUIRK_SIXEL_OVERSHOOT, LINUX_DESKTOP_SYMS },
 
     /* rxvtu seems to support directcolor, but the default 256-color palette
      * appears to be broken/unusual. */
     { TERM_TYPE_TERM, "rxvt", "unicode", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "rxvt-unicode", 10 } },
       { vt220_seqs, color_direct_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "rxvt", "unicode-256color", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "rxvt-unicode-256color", 10 } },
       { vt220_seqs, color_direct_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* 'screen' does not like directcolor at all, but 256 colors works fine.
      * Sometimes we'll see the outer terminal appended to the TERM string,
@@ -696,12 +782,14 @@ static const TermDef term_def [] =
     { TERM_TYPE_MUX,  "screen", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_PREFIX, "TERM", "screen", -5 } },
       { vt220_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        screen_seqs }, screen_inherit_seqs, CHAFA_PASSTHROUGH_SCREEN, screen_pixel_pt, LINUX_DESKTOP_SYMS },
+        screen_seqs }, screen_inherit_seqs, CHAFA_PASSTHROUGH_SCREEN, screen_pixel_pt,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "st", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "st-256color", 10 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* 'tmux' sets TERM=screen or =screen-256color, but it supports directcolor
      * codes. You may have to add the following to .tmux.conf to prevent
@@ -714,31 +802,42 @@ static const TermDef term_def [] =
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "TMUX", NULL, 0 },
         { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "tmux", 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        tmux_seqs }, tmux_inherit_seqs, CHAFA_PASSTHROUGH_TMUX, tmux_pixel_pt, LINUX_DESKTOP_SYMS },
+        tmux_seqs }, tmux_inherit_seqs, CHAFA_PASSTHROUGH_TMUX, tmux_pixel_pt,
+      CHAFA_TERM_QUIRK_SIXEL_OVERSHOOT, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_MUX,  "tmux", VARIANT_NONE, "3.4",
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "TMUX", NULL, 0 },
         { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "tmux", 0 },
         { ENV_OP_EXCL, ENV_CMP_VER_GE, "TERM_PROGRAM_VERSION", "3.4", 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        tmux_seqs }, tmux_inherit_seqs, CHAFA_PASSTHROUGH_TMUX, tmux_3_4_pixel_pt, LINUX_DESKTOP_SYMS },
+        tmux_seqs }, tmux_inherit_seqs, CHAFA_PASSTHROUGH_TMUX, tmux_3_4_pixel_pt,
+      CHAFA_TERM_QUIRK_SIXEL_OVERSHOOT, LINUX_DESKTOP_SYMS },
 
     /* Fallback when TERM is set but unrecognized */
     { TERM_TYPE_TERM, "vt220", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "TERM", NULL, -1000 } },
       { vt220_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, CHAFA_SYMBOL_TAG_ASCII },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, CHAFA_SYMBOL_TAG_ASCII },
 
     { TERM_TYPE_TERM, "vte", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "VTE_VERSION", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "vte", VARIANT_NONE, "5202",
       { { ENV_OP_INCL, ENV_CMP_ISSET,  "VTE_VERSION", NULL, 0 },
         { ENV_OP_EXCL, ENV_CMP_VER_GE, "VTE_VERSION", "5202", 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        rep_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        rep_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
+
+    { TERM_TYPE_TERM, "warp", VARIANT_NONE, VERSION_NONE,
+      { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "WarpTerminal", 0 } },
+      { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
+        kitty_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, WIN_TERMINAL_SYMS },
 
     /* Note: WezTerm does not support Kitty virtual image placements yet.
      * See https://github.com/wez/wezterm/issues/986 */
@@ -746,19 +845,20 @@ static const TermDef term_def [] =
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM_PROGRAM", "WezTerm", 0 },
         { ENV_OP_INCL, ENV_CMP_ISSET,  "WEZTERM_EXECUTABLE", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        sixel_seqs, iterm2_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs, iterm2_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* The MS Windows 10 TH2 (v1511+) console supports ANSI escape codes,
      * including AIX and DirectColor sequences. */
     { TERM_TYPE_TERM, "windows-console", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_SUFFIX, "ComSpec", "\\cmd.exe", -5 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, WIN_TERMINAL_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, WIN_TERMINAL_SYMS },
 
     { TERM_TYPE_TERM, "xterm", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_ISSET, "XTERM_VERSION", NULL, 0 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* Terminals that advertise xterm-256color usually support truecolor too,
      * (VTE, xterm) although some (xterm) may quantize to an indexed palette
@@ -766,7 +866,7 @@ static const TermDef term_def [] =
     { TERM_TYPE_TERM, "xterm", VARIANT_NONE, VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT, "TERM", "xterm", -10 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* Terminals that advertise xterm-256color usually support truecolor too,
      * (VTE, xterm) although some (xterm) may quantize to an indexed palette
@@ -774,7 +874,7 @@ static const TermDef term_def [] =
     { TERM_TYPE_TERM, "xterm", "256color", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT, "TERM", "xterm-256color", -10 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { TERM_TYPE_TERM, "xterm", "direct", VERSION_NONE,
       { { ENV_OP_INCL, ENV_CMP_EXACT, "TERM", "xterm-direct", -10 },
@@ -782,7 +882,7 @@ static const TermDef term_def [] =
         { ENV_OP_INCL, ENV_CMP_EXACT, "TERM", "xterm-direct16", -10 },
         { ENV_OP_INCL, ENV_CMP_EXACT, "TERM", "xterm-direct256", -10 } },
       { vt220_seqs, color_direct_seqs, color_256_seqs, color_16_seqs, color_8_seqs },
-      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+      INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     /* yaft supports sixels and directcolor escape codes, but it remaps cell
      * colors to a 256-color palette. */
@@ -790,10 +890,11 @@ static const TermDef term_def [] =
       { { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "yaft-256color", 10 },
         { ENV_OP_INCL, ENV_CMP_EXACT,  "TERM", "yaft", 10 } },
       { vt220_seqs, color_256_seqs, color_16_seqs, color_8_seqs,
-        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, LINUX_DESKTOP_SYMS },
+        sixel_seqs }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE,
+      QUIRKS_NONE, LINUX_DESKTOP_SYMS },
 
     { 0, NULL, VARIANT_NONE, VERSION_NONE, { { 0, 0, NULL, NULL, 0 } },
-      { NULL }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, 0 }
+      { NULL }, INHERIT_NONE, CHAFA_PASSTHROUGH_NONE, PIXEL_PT_NONE, QUIRKS_NONE, 0 }
 };
 
 /* Parse various version formats into a single integer for comparisons.
@@ -807,7 +908,7 @@ parse_version (const gchar *version_str)
     if (!version_str)
         return -1;
 
-    for (i = 0; version_str [i]; i++)
+    for (i = 0; version_str [i] && ver < G_MAXINT64 / 10 + 9; i++)
     {
         gint n = version_str [i] - (gint) '0';
 
@@ -878,14 +979,14 @@ match_env_rule (const EnvRule *r, const gchar *value)
 }
 
 static gint
-match_term_def (const TermDef *term_def, gchar **envp)
+match_term_def (const TermDef *td, gchar **envp)
 {
     gint best_pri = G_MININT;
     gint i;
 
-    for (i = 0; i < ENV_RULE_MAX && term_def->env_rules [i].key; i++)
+    for (i = 0; i < ENV_RULE_MAX && td->env_rules [i].key; i++)
     {
-        const EnvRule *r = &term_def->env_rules [i];
+        const EnvRule *r = &td->env_rules [i];
         const gchar *value;
         gboolean m = FALSE;
 
@@ -962,6 +1063,7 @@ new_term_info_from_def (const TermDef *def)
 
     ti = chafa_term_info_new ();
     chafa_term_info_set_name (ti, name);
+    chafa_term_info_set_quirks (ti, def->quirks);
     chafa_term_info_set_safe_symbol_tags (ti, def->safe_symbol_tags);
 
     for (i = 0; i < SEQ_LIST_MAX && seqs [i]; i++)

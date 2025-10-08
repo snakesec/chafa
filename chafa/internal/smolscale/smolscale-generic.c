@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright © 2019-2024 Hans Petter Jansson. See COPYING for details. */
+/* Copyright © 2019-2025 Hans Petter Jansson. See COPYING for details. */
 
 #include <assert.h>
 #include <stdlib.h> /* malloc, free, alloca */
@@ -120,25 +120,29 @@ precalc_bilinear_array (uint16_t *array,
                           dest_clip_before_px,
                           &i);
 
-    /* Main range */
-    precalc_linear_range (array,
-                          1 << n_halvings,
-                          dest_dim_prehalving_px - (1 << n_halvings),
-                          first_sample_ofs [1],
-                          sample_step,
-                          src_dim_px,
-                          dest_clip_before_px,
-                          &i);
+    /* Check to prevent overruns when the output size is exactly 1 */
+    if (dest_dim_prehalving_px > (1U << n_halvings))
+    {
+        /* Main range */
+        precalc_linear_range (array,
+                              1 << n_halvings,
+                              dest_dim_prehalving_px - (1 << n_halvings),
+                              first_sample_ofs [1],
+                              sample_step,
+                              src_dim_px,
+                              dest_clip_before_px,
+                              &i);
 
-    /* Right fringe */
-    precalc_linear_range (array,
-                          dest_dim_prehalving_px - (1 << n_halvings),
-                          dest_dim_prehalving_px,
-                          first_sample_ofs [2],
-                          sample_step,
-                          src_dim_px,
-                          dest_clip_before_px,
-                          &i);
+        /* Right fringe */
+        precalc_linear_range (array,
+                              dest_dim_prehalving_px - (1 << n_halvings),
+                              dest_dim_prehalving_px,
+                              first_sample_ofs [2],
+                              sample_step,
+                              src_dim_px,
+                              dest_clip_before_px,
+                              &i);
+    }
 }
 
 static void
@@ -1256,7 +1260,7 @@ weight_pixel_128bpp (const uint64_t *p,
 }
 
 static SMOL_INLINE void
-sum_parts_64bpp (const uint64_t ** SMOL_RESTRICT parts_in,
+sum_parts_64bpp (const uint64_t * SMOL_RESTRICT *parts_in,
                  uint64_t * SMOL_RESTRICT accum,
                  uint32_t n)
 {
@@ -1274,7 +1278,7 @@ sum_parts_64bpp (const uint64_t ** SMOL_RESTRICT parts_in,
 }
 
 static SMOL_INLINE void
-sum_parts_128bpp (const uint64_t ** SMOL_RESTRICT parts_in,
+sum_parts_128bpp (const uint64_t * SMOL_RESTRICT *parts_in,
                   uint64_t * SMOL_RESTRICT accum,
                   uint32_t n)
 {
@@ -1324,7 +1328,7 @@ scale_128bpp_half (uint64_t accum,
 static SMOL_INLINE void
 scale_and_store_128bpp (const uint64_t * SMOL_RESTRICT accum,
                         uint64_t multiplier,
-                        uint64_t ** SMOL_RESTRICT dest_row_parts)
+                        uint64_t * SMOL_RESTRICT *dest_row_parts)
 {
     *(*dest_row_parts)++ = scale_128bpp_half (accum [0], multiplier);
     *(*dest_row_parts)++ = scale_128bpp_half (accum [1], multiplier);
@@ -1679,7 +1683,7 @@ interp_horizontal_boxes_64bpp (const SmolScaleCtx *scale_ctx,
         pp = src_row_parts + ofs0;
 
         accum = weight_pixel_64bpp (*(pp++), f0);
-        sum_parts_64bpp ((const uint64_t ** SMOL_RESTRICT) &pp, &accum, n);
+        sum_parts_64bpp (&pp, &accum, n);
         accum += weight_pixel_64bpp (*pp, f1);
 
         *(dest_row_parts++) = scale_64bpp (accum, scale_ctx->hdim.span_mul);
@@ -1719,7 +1723,7 @@ interp_horizontal_boxes_128bpp (const SmolScaleCtx *scale_ctx,
         weight_pixel_128bpp (pp, accum, f0);
         pp += 2;
 
-        sum_parts_128bpp ((const uint64_t ** SMOL_RESTRICT) &pp, accum, n);
+        sum_parts_128bpp ((const uint64_t * SMOL_RESTRICT *) &pp, accum, n);
 
         weight_pixel_128bpp (pp, t, f1);
         accum [0] += t [0];
@@ -1727,7 +1731,7 @@ interp_horizontal_boxes_128bpp (const SmolScaleCtx *scale_ctx,
 
         scale_and_store_128bpp (accum,
                                 scale_ctx->hdim.span_mul,
-                                (uint64_t ** SMOL_RESTRICT) &dest_row_parts);
+                                (uint64_t * SMOL_RESTRICT *) &dest_row_parts);
     }
 }
 
@@ -2751,9 +2755,9 @@ scale_dest_row_copy (const SmolScaleCtx *scale_ctx,
  * ----------- */
 
 static void
-composite_over_color_64bpp (uint64_t * SMOL_RESTRICT srcdest_row,
-                            const uint64_t * SMOL_RESTRICT color_pixel,
-                            uint32_t n_pixels)
+composite_over_color_p8_64bpp (uint64_t * SMOL_RESTRICT srcdest_row,
+                               const uint64_t * SMOL_RESTRICT color_pixel,
+                               uint32_t n_pixels)
 {
     uint32_t i;
 
@@ -2769,9 +2773,27 @@ composite_over_color_64bpp (uint64_t * SMOL_RESTRICT srcdest_row,
 }
 
 static void
-composite_over_color_128bpp (uint64_t * SMOL_RESTRICT srcdest_row,
-                             const uint64_t * SMOL_RESTRICT color_pixel,
-                             uint32_t n_pixels)
+composite_over_color_p8l_64bpp (uint64_t * SMOL_RESTRICT srcdest_row,
+                                const uint64_t * SMOL_RESTRICT color_pixel,
+                                uint32_t n_pixels)
+{
+    uint32_t i;
+
+    SMOL_ASSUME_ALIGNED_TO (srcdest_row, uint64_t *, sizeof (uint64_t));
+    SMOL_ASSUME_ALIGNED_TO (color_pixel, const uint64_t *, sizeof (uint64_t));
+
+    for (i = 0; i < n_pixels; i++)
+    {
+        uint64_t a = (srcdest_row [i] >> 3) & 0xff;
+
+        srcdest_row [i] += (((*color_pixel) * (0xff - a)) >> 8) & 0x00ff00ff00ff00ff;
+    }
+}
+
+static void
+composite_over_color_p8_128bpp (uint64_t * SMOL_RESTRICT srcdest_row,
+                                const uint64_t * SMOL_RESTRICT color_pixel,
+                                uint32_t n_pixels)
 {
     uint32_t i;
 
@@ -2780,10 +2802,48 @@ composite_over_color_128bpp (uint64_t * SMOL_RESTRICT srcdest_row,
 
     for (i = 0; i < n_pixels * 2; i += 2)
     {
-        uint64_t a = (srcdest_row [i + 1] >> 4) & 0xfff;
+        uint64_t a = srcdest_row [i + 1] & 0xff;
 
-        srcdest_row [i] += ((color_pixel [0] * (0xfff - a)) >> 12) & 0x000fffff000fffff;
-        srcdest_row [i + 1] += ((color_pixel [1] * (0xfff - a)) >> 12) & 0x000fffff000fffff;
+        srcdest_row [i] += ((color_pixel [0] * (0xff - a)) >> 8) & 0x00ffffff00ffffff;
+        srcdest_row [i + 1] += ((color_pixel [1] * (0xff - a)) >> 8) & 0x00ffffff00ffffff;
+    }
+}
+
+static void
+composite_over_color_p8l_128bpp (uint64_t * SMOL_RESTRICT srcdest_row,
+                                 const uint64_t * SMOL_RESTRICT color_pixel,
+                                 uint32_t n_pixels)
+{
+    uint32_t i;
+
+    SMOL_ASSUME_ALIGNED_TO (srcdest_row, uint64_t *, sizeof (uint64_t) * 2);
+    SMOL_ASSUME_ALIGNED_TO (color_pixel, const uint64_t *, sizeof (uint64_t));
+
+    for (i = 0; i < n_pixels * 2; i += 2)
+    {
+        uint64_t a = (srcdest_row [i + 1] >> 3) & 0xff;
+
+        srcdest_row [i] += ((color_pixel [0] * (0xff - a)) >> 8) & 0x00ffffff00ffffff;
+        srcdest_row [i + 1] += ((color_pixel [1] * (0xff - a)) >> 8) & 0x00ffffff00ffffff;
+    }
+}
+
+static void
+composite_over_color_p16_128bpp (uint64_t * SMOL_RESTRICT srcdest_row,
+                                 const uint64_t * SMOL_RESTRICT color_pixel,
+                                 uint32_t n_pixels)
+{
+    uint32_t i;
+
+    SMOL_ASSUME_ALIGNED_TO (srcdest_row, uint64_t *, sizeof (uint64_t) * 2);
+    SMOL_ASSUME_ALIGNED_TO (color_pixel, const uint64_t *, sizeof (uint64_t));
+
+    for (i = 0; i < n_pixels * 2; i += 2)
+    {
+        uint64_t a = (srcdest_row [i + 1] >> 8) & 0xff;
+
+        srcdest_row [i] += ((color_pixel [0] * (0xff - a)) >> 8) & 0x00ffffff00ffffff;
+        srcdest_row [i + 1] += ((color_pixel [1] * (0xff - a)) >> 8) & 0x00ffffff00ffffff;
     }
 }
 
@@ -2975,9 +3035,11 @@ static const SmolImplementation implementation =
         /* Horizontal filters */
         {
             /* 24bpp */
+            NULL
         },
         {
             /* 32bpp */
+            NULL
         },
         {
             /* 64bpp */
@@ -3010,9 +3072,11 @@ static const SmolImplementation implementation =
         /* Vertical filters */
         {
             /* 24bpp */
+            NULL
         },
         {
             /* 32bpp */
+            NULL
         },
         {
             /* 64bpp */
@@ -3043,10 +3107,41 @@ static const SmolImplementation implementation =
     },
     {
         /* Composite over color */
-        NULL,
-        NULL,
-        composite_over_color_64bpp,
-        composite_over_color_128bpp
+
+        { { NULL, NULL, NULL }, { NULL, NULL, NULL } },  /* 24bpp - unused */
+        { { NULL, NULL, NULL }, { NULL, NULL, NULL } },  /* 32bpp - unused */
+
+        /* 64bpp */
+        {
+            /* compressed */
+            {
+                NULL,  /* unassociated - unused */
+                composite_over_color_p8_64bpp,
+                NULL   /* p16 - n/a */
+            },
+            /* linear */
+            {
+                NULL,  /* unassociated - unused */
+                composite_over_color_p8l_64bpp,
+                NULL   /* p16 - n/a */
+            }
+        },
+
+        /* 128bpp */
+        {
+            /* compressed */
+            {
+                NULL,  /* unassociated - unused */
+                composite_over_color_p8_128bpp,
+                composite_over_color_p16_128bpp
+            },
+            /* linear */
+            {
+                NULL,  /* unassociated - unused */
+                composite_over_color_p8l_128bpp,
+                composite_over_color_p16_128bpp
+            }
+        }
     },
     {
         /* Composite over dest */

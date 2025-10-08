@@ -1,6 +1,6 @@
 /* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
 
-/* Copyright (C) 2019-2024 Hans Petter Jansson
+/* Copyright (C) 2019-2025 Hans Petter Jansson
  *
  * This file is part of Chafa, a program that shows pictures on text terminals.
  *
@@ -546,7 +546,6 @@ pnn_palette (ChafaPalette *pal, gconstpointer pixels,
     PnnBin *bins = NULL;
     PnnBinIndex *heap = NULL;
     gfloat weight = 1.0f;
-    gfloat err;
     gint quan_rt = 1;
     gint max_bins, n_bins;
     gint extbins;
@@ -646,6 +645,7 @@ pnn_palette (ChafaPalette *pal, gconstpointer pixels,
         gfloat n2;
         gfloat d;
         PnnBinIndex b1;
+        gfloat err;
 
         for (;;)
         {
